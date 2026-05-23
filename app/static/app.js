@@ -505,7 +505,8 @@ function renderResultToolbar() {
   const title = resultTitle(payload);
   const language = payload.transcript_language || "unknown";
   const usage = payload.usage?.total_tokens ? `${payload.usage.total_tokens} tokens` : payload.model;
-  const saveDisabled = !payload.analysis_id;
+  const isSavedRun = Boolean(payload.saved_run_id);
+  const saveDisabled = !payload.analysis_id && !isSavedRun;
 
   return `
     <div class="result-toolbar">
@@ -527,7 +528,7 @@ function renderResultToolbar() {
         <button class="btn primary" type="button" data-download>${icons.download} Markdown</button>
         <div class="save-bar${state.saveState === "saved" ? " saved" : ""}">
           <select class="folder-select" data-save-folder aria-label="Folder to save this run" ${saveDisabled ? "disabled" : ""}>
-            <option value="">/inbox</option>
+            <option value="" ${state.savedFolderId ? "" : "selected"}>/inbox</option>
             ${state.folders
               .map(
                 (folder) => `
@@ -539,7 +540,7 @@ function renderResultToolbar() {
               .join("")}
           </select>
           <button class="save-btn" type="button" data-save-run ${saveDisabled || state.saveState !== "idle" ? "disabled" : ""}>
-            ${saveButtonLabel(saveDisabled)}
+            ${saveButtonLabel(saveDisabled, isSavedRun)}
           </button>
         </div>
       </div>
@@ -547,7 +548,7 @@ function renderResultToolbar() {
   `;
 }
 
-function saveButtonLabel(disabled) {
+function saveButtonLabel(disabled, isSavedRun = false) {
   if (disabled) {
     return "Saved run";
   }
@@ -557,7 +558,7 @@ function saveButtonLabel(disabled) {
   if (state.saveState === "saved") {
     return "&#10003; Saved";
   }
-  return `${icons.save} Save`;
+  return `${icons.save} ${isSavedRun ? "Move" : "Save"}`;
 }
 
 function renderResultBody(payload) {
@@ -1118,6 +1119,8 @@ async function openSavedRun(runId) {
 
   state.currentPayload = {
     analysis_id: null,
+    saved_run_id: payload.id,
+    folder_id: payload.folder_id,
     action: payload.action,
     video_id: payload.video_id,
     video_url: payload.video_url,
@@ -1130,6 +1133,7 @@ async function openSavedRun(runId) {
   };
   state.url = payload.video_url || "";
   state.action = actionKindFromApi(payload.action);
+  state.savedFolderId = payload.folder_id || "";
   state.view = "result";
   state.error = null;
   state.errorMessage = "";
@@ -1139,7 +1143,7 @@ async function openSavedRun(runId) {
 }
 
 async function saveCurrentRun() {
-  if (!state.currentPayload?.analysis_id || state.saveState === "saving") {
+  if (!state.currentPayload || state.saveState === "saving") {
     return;
   }
 
@@ -1147,21 +1151,31 @@ async function saveCurrentRun() {
   render();
 
   try {
-    const response = await fetch("/api/runs", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        analysis_id: state.currentPayload.analysis_id,
-        folder_id: state.savedFolderId || null,
-        title: resultTitle(),
-      }),
-    });
+    const response = state.currentPayload.saved_run_id
+      ? await fetch(`/api/runs/${encodeURIComponent(state.currentPayload.saved_run_id)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ folder_id: state.savedFolderId || null }),
+        })
+      : await fetch("/api/runs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            analysis_id: state.currentPayload.analysis_id,
+            folder_id: state.savedFolderId || null,
+            title: resultTitle(),
+          }),
+        });
     const payload = await response.json();
     if (!response.ok) {
       throw new Error(payload.detail || "Could not save run.");
     }
 
     state.saveState = "saved";
+    state.currentPayload.analysis_id = null;
+    state.currentPayload.saved_run_id = payload.id;
+    state.currentPayload.folder_id = payload.folder_id;
+    state.savedFolderId = payload.folder_id || "";
     await Promise.all([loadFolders(), loadSavedRuns()]);
     render();
     showToast(`Saved to /${folderSlug(state.savedFolderId || NO_FOLDER_ID)}`);

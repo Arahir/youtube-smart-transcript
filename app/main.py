@@ -19,6 +19,7 @@ from app.schemas import (
     FolderResponse,
     SavedRunDetail,
     SavedRunSummary,
+    SavedRunUpdate,
     SaveRunRequest,
 )
 from app.storage import (
@@ -29,6 +30,7 @@ from app.storage import (
     list_folders,
     list_runs,
     save_run,
+    update_run_folder,
 )
 from app.transcript import (
     TranscriptError,
@@ -94,6 +96,17 @@ async def saved_run(run_id: str) -> SavedRunDetail:
     if run is None:
         raise HTTPException(status_code=404, detail="Saved run not found.")
     return SavedRunDetail(**run)
+
+
+@app.patch("/api/runs/{run_id}", response_model=SavedRunSummary)
+async def update_saved_run(run_id: str, payload: SavedRunUpdate) -> SavedRunSummary:
+    try:
+        run = await run_in_threadpool(update_run_folder, run_id, payload.folder_id)
+    except StorageError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if run is None:
+        raise HTTPException(status_code=404, detail="Saved run not found.")
+    return SavedRunSummary(**run)
 
 
 @app.post("/api/runs", response_model=SavedRunSummary)

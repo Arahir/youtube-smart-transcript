@@ -1,4 +1,12 @@
-from app.storage import create_folder, get_run, init_storage, list_folders, list_runs, save_run
+from app.storage import (
+    create_folder,
+    get_run,
+    init_storage,
+    list_folders,
+    list_runs,
+    save_run,
+    update_run_folder,
+)
 
 
 def test_save_and_reopen_run(tmp_path) -> None:
@@ -32,3 +40,36 @@ def test_save_and_reopen_run(tmp_path) -> None:
     assert detail["transcript"] == "[00:00] hello"
     assert detail["result"]["markdown"] == "# A saved run"
     assert detail["usage"] == {"total_tokens": 123}
+
+
+def test_update_run_folder(tmp_path) -> None:
+    db_path = tmp_path / "runs.sqlite3"
+    init_storage(db_path)
+
+    old_folder = create_folder("Old", db_path)
+    new_folder = create_folder("New", db_path)
+    run = save_run(
+        folder_id=old_folder["id"],
+        title="A movable run",
+        action="tierlist",
+        video_id="dQw4w9WgXcQ",
+        video_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        transcript_language="en",
+        transcript_is_generated=False,
+        model="test-model",
+        transcript="[00:00] hello",
+        result={"title": "A movable run", "tiers": []},
+        result_markdown="# A movable run",
+        usage=None,
+        db_path=db_path,
+    )
+
+    moved = update_run_folder(run["id"], new_folder["id"], db_path)
+    assert moved is not None
+    assert moved["folder_id"] == new_folder["id"]
+    assert list_runs(old_folder["id"], db_path) == []
+    assert list_runs(new_folder["id"], db_path)[0]["id"] == run["id"]
+
+    moved_to_inbox = update_run_folder(run["id"], None, db_path)
+    assert moved_to_inbox is not None
+    assert moved_to_inbox["folder_id"] is None

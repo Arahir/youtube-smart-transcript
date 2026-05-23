@@ -49,6 +49,10 @@ class SaveRunRequest(BaseModel):
     title: str | None = Field(default=None, max_length=240)
 
 
+class SavedRunUpdate(BaseModel):
+    folder_id: str | None = None
+
+
 class SavedRunSummary(BaseModel):
     id: str
     folder_id: str | None = None

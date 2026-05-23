@@ -174,6 +174,45 @@ def list_runs(folder_id: str | None = None, db_path: Path = DB_PATH) -> list[dic
     return [dict(row) for row in rows]
 
 
+def update_run_folder(
+    run_id: str,
+    folder_id: str | None,
+    db_path: Path = DB_PATH,
+) -> dict[str, Any] | None:
+    init_storage(db_path)
+    with _connect(db_path) as connection:
+        run = connection.execute(
+            "SELECT id FROM runs WHERE id = ?",
+            (run_id,),
+        ).fetchone()
+        if run is None:
+            return None
+
+        if folder_id:
+            folder = connection.execute(
+                "SELECT id FROM folders WHERE id = ?",
+                (folder_id,),
+            ).fetchone()
+            if folder is None:
+                raise StorageError("Selected folder does not exist.")
+
+        connection.execute(
+            "UPDATE runs SET folder_id = ? WHERE id = ?",
+            (folder_id, run_id),
+        )
+        updated = connection.execute(
+            """
+            SELECT id, folder_id, title, action, video_id, video_url,
+                   transcript_language, model, created_at
+            FROM runs
+            WHERE id = ?
+            """,
+            (run_id,),
+        ).fetchone()
+
+    return dict(updated) if updated is not None else None
+
+
 def get_run(run_id: str, db_path: Path = DB_PATH) -> dict[str, Any] | None:
     init_storage(db_path)
     with _connect(db_path) as connection:
