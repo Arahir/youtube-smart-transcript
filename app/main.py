@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import uuid
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -7,9 +9,27 @@ from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
 from app.config import get_settings
+from app.markdown_export import result_to_markdown
 from app.normalization import normalize_analysis_result
 from app.openrouter import OpenRouterError, analyze_study_sheet, analyze_tierlist
-from app.schemas import AnalyzeRequest, AnalyzeResponse
+from app.schemas import (
+    AnalyzeRequest,
+    AnalyzeResponse,
+    FolderCreate,
+    FolderResponse,
+    SavedRunDetail,
+    SavedRunSummary,
+    SaveRunRequest,
+)
+from app.storage import (
+    StorageError,
+    create_folder,
+    get_run,
+    init_storage,
+    list_folders,
+    list_runs,
+    save_run,
+)
 from app.transcript import (
     TranscriptError,
     compact_transcript,
@@ -22,6 +42,12 @@ from app.transcript import (
 app = FastAPI(title="YouTube Smart Transcribe")
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 templates = Jinja2Templates(directory="app/templates")
+ANALYSIS_CACHE: dict[str, dict] = {}
+
+
+@app.on_event("startup")
+async def startup() -> None:
+    init_storage()
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -40,6 +66,71 @@ async def index(request: Request) -> HTMLResponse:
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/api/folders", response_model=list[FolderResponse])
+async def folders() -> list[FolderResponse]:
+    return [FolderResponse(**folder) for folder in await run_in_threadpool(list_folders)]
+
+
+@app.post("/api/folders", response_model=FolderResponse)
+async def add_folder(payload: FolderCreate) -> FolderResponse:
+    try:
+        folder = await run_in_threadpool(create_folder, payload.name)
+    except StorageError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return FolderResponse(**folder)
+
+
+@app.get("/api/runs", response_model=list[SavedRunSummary])
+async def saved_runs(folder_id: str | None = None) -> list[SavedRunSummary]:
+    runs = await run_in_threadpool(list_runs, folder_id)
+    return [SavedRunSummary(**run) for run in runs]
+
+
+@app.get("/api/runs/{run_id}", response_model=SavedRunDetail)
+async def saved_run(run_id: str) -> SavedRunDetail:
+    run = await run_in_threadpool(get_run, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="Saved run not found.")
+    return SavedRunDetail(**run)
+
+
+@app.post("/api/runs", response_model=SavedRunSummary)
+async def add_saved_run(payload: SaveRunRequest) -> SavedRunSummary:
+    analysis = ANALYSIS_CACHE.get(payload.analysis_id)
+    if analysis is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Analysis not found. Run the analysis again before saving.",
+        )
+
+    result_markdown = result_to_markdown(
+        analysis["action"],
+        analysis["result"],
+        analysis["video_url"],
+    )
+    title = payload.title or analysis["result"].get("title") or analysis["video_id"]
+
+    try:
+        run = await run_in_threadpool(
+            save_run,
+            folder_id=payload.folder_id,
+            title=title,
+            action=analysis["action"],
+            video_id=analysis["video_id"],
+            video_url=analysis["video_url"],
+            transcript_language=analysis["transcript_language"],
+            transcript_is_generated=analysis["transcript_is_generated"],
+            model=analysis["model"],
+            transcript=analysis["transcript"],
+            result=analysis["result"],
+            result_markdown=result_markdown,
+            usage=analysis["usage"],
+        )
+    except StorageError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return SavedRunSummary(**run)
 
 
 @app.post("/api/analyze", response_model=AnalyzeResponse)
@@ -93,7 +184,21 @@ async def analyze(payload: AnalyzeRequest) -> AnalyzeResponse:
             f"{settings.max_transcript_chars:,} characters were analyzed."
         )
 
+    analysis_id = str(uuid.uuid4())
+    ANALYSIS_CACHE[analysis_id] = {
+        "action": payload.action,
+        "video_id": video_id,
+        "video_url": video_url,
+        "transcript_language": transcript_result.language,
+        "transcript_is_generated": transcript_result.is_generated,
+        "model": settings.openrouter_model,
+        "transcript": transcript_text,
+        "result": result,
+        "usage": usage,
+    }
+
     return AnalyzeResponse(
+        analysis_id=analysis_id,
         action=payload.action,
         video_id=video_id,
         video_url=video_url,

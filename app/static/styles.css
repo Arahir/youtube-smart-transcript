@@ -60,6 +60,7 @@ h1 {
 }
 
 .tool,
+.saved-library,
 .result-card,
 .status:not(:empty) {
   background: var(--panel);
@@ -70,6 +71,81 @@ h1 {
 
 .tool {
   padding: 24px;
+}
+
+.saved-library {
+  margin-top: 18px;
+  padding: 20px 24px;
+}
+
+.saved-library-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.saved-library h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.saved-library p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+select,
+.save-controls input {
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 12px;
+  background: #ffffff;
+  color: var(--ink);
+  font: inherit;
+}
+
+select:focus,
+.save-controls input:focus {
+  border-color: var(--accent);
+  outline: 3px solid rgb(31 118 111 / 18%);
+}
+
+.saved-run-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.saved-run {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #ffffff;
+  color: var(--ink);
+  text-align: left;
+}
+
+.saved-run:hover {
+  border-color: var(--accent);
+  background: rgb(31 118 111 / 6%);
+}
+
+.saved-run span,
+.saved-run small {
+  overflow-wrap: anywhere;
+}
+
+.saved-run small,
+.empty-state {
+  color: var(--muted);
 }
 
 .notice {
@@ -230,7 +306,32 @@ code {
 
 .download-toolbar {
   display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
   justify-content: flex-end;
+}
+
+.save-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.save-controls input {
+  width: 150px;
+}
+
+.save-message {
+  color: var(--accent-strong);
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.save-message.error,
+.empty-state.error {
+  color: var(--danger);
 }
 
 .result-card {
@@ -399,6 +500,7 @@ code {
   }
 
   .tool,
+  .saved-library,
   .result-card {
     padding: 18px;
   }
@@ -411,7 +513,14 @@ code {
     justify-content: stretch;
   }
 
-  .download-toolbar button {
+  .download-toolbar button,
+  .save-controls,
+  .save-controls select,
+  .save-controls input {
+    width: 100%;
+  }
+
+  .saved-library-header select {
     width: 100%;
   }
 

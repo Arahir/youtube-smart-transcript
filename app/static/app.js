@@ -2,8 +2,12 @@ const urlInput = document.querySelector("#url");
 const buttons = document.querySelectorAll("button[data-action]");
 const statusEl = document.querySelector("#status");
 const resultsEl = document.querySelector("#results");
+const libraryFolderFilter = document.querySelector("#libraryFolderFilter");
+const savedRunList = document.querySelector("#savedRunList");
 let currentPayload = null;
 let loadingTimer = null;
+let folders = [];
+let savedRuns = [];
 
 function setBusy(isBusy) {
   buttons.forEach((button) => {
@@ -259,6 +263,18 @@ function renderDownloadToolbar(payload) {
   return `
     <div class="download-toolbar">
       <button type="button" class="secondary-button" id="downloadMarkdown">${label}</button>
+      <div class="save-controls">
+        <select id="saveFolderSelect" aria-label="Folder to save this run">
+          <option value="">No folder</option>
+          ${folders
+            .map((folder) => `<option value="${escapeHtml(folder.id)}">${escapeHtml(folder.name)}</option>`)
+            .join("")}
+        </select>
+        <input id="newFolderName" type="text" placeholder="New folder" aria-label="New folder name" />
+        <button type="button" class="secondary-button" id="createFolder">Create folder</button>
+        <button type="button" id="saveRun">Save run</button>
+      </div>
+      <span class="save-message" id="saveMessage" aria-live="polite"></span>
     </div>
   `;
 }
@@ -439,6 +455,164 @@ function downloadMarkdown() {
   URL.revokeObjectURL(url);
 }
 
+async function loadFolders() {
+  const response = await fetch("/api/folders");
+  if (!response.ok) {
+    throw new Error("Could not load folders.");
+  }
+  folders = await response.json();
+  renderFolderFilter();
+  if (currentPayload) {
+    renderResponse(currentPayload);
+  }
+}
+
+function renderFolderFilter() {
+  const selected = libraryFolderFilter.value;
+  libraryFolderFilter.innerHTML = `
+    <option value="">All folders</option>
+    ${folders
+      .map((folder) => `<option value="${escapeHtml(folder.id)}">${escapeHtml(folder.name)} (${folder.run_count})</option>`)
+      .join("")}
+  `;
+  libraryFolderFilter.value = folders.some((folder) => folder.id === selected) ? selected : "";
+}
+
+async function createFolderFromInput() {
+  const input = document.querySelector("#newFolderName");
+  const select = document.querySelector("#saveFolderSelect");
+  const name = input?.value.trim();
+  if (!name) {
+    setSaveMessage("Type a folder name first.", true);
+    input?.focus();
+    return;
+  }
+
+  const response = await fetch("/api/folders", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  const payload = await response.json();
+  if (!response.ok) {
+    throw new Error(payload.detail || "Could not create folder.");
+  }
+
+  folders.push(payload);
+  folders.sort((a, b) => a.name.localeCompare(b.name));
+  if (input) {
+    input.value = "";
+  }
+  renderResponse(currentPayload);
+  const nextSelect = document.querySelector("#saveFolderSelect");
+  if (nextSelect) {
+    nextSelect.value = payload.id;
+  } else if (select) {
+    select.value = payload.id;
+  }
+  renderFolderFilter();
+  setSaveMessage(`Created "${payload.name}".`);
+}
+
+async function saveCurrentRun() {
+  if (!currentPayload?.analysis_id) {
+    setSaveMessage("Open or run a fresh analysis before saving.", true);
+    return;
+  }
+
+  const folderId = document.querySelector("#saveFolderSelect")?.value || null;
+  const response = await fetch("/api/runs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      analysis_id: currentPayload.analysis_id,
+      folder_id: folderId,
+      title: currentPayload.result?.title || currentPayload.video_id,
+    }),
+  });
+  const payload = await response.json();
+  if (!response.ok) {
+    throw new Error(payload.detail || "Could not save run.");
+  }
+
+  setSaveMessage("Saved.");
+  await loadFolders();
+  await loadSavedRuns(libraryFolderFilter.value);
+}
+
+function setSaveMessage(message, isError = false) {
+  const element = document.querySelector("#saveMessage");
+  if (!element) {
+    statusEl.textContent = message;
+    return;
+  }
+  element.textContent = message;
+  element.classList.toggle("error", isError);
+}
+
+async function loadSavedRuns(folderId = "") {
+  const query = folderId ? `?folder_id=${encodeURIComponent(folderId)}` : "";
+  const response = await fetch(`/api/runs${query}`);
+  if (!response.ok) {
+    throw new Error("Could not load saved runs.");
+  }
+  savedRuns = await response.json();
+  renderSavedRuns();
+}
+
+function renderSavedRuns() {
+  if (!savedRuns.length) {
+    savedRunList.innerHTML = `<p class="empty-state">No saved runs yet.</p>`;
+    return;
+  }
+
+  savedRunList.innerHTML = savedRuns
+    .map((run) => {
+      const folder = folders.find((item) => item.id === run.folder_id);
+      return `
+        <button type="button" class="saved-run" data-run-id="${escapeHtml(run.id)}">
+          <span>${escapeHtml(run.title)}</span>
+          <small>${escapeHtml(actionLabel(run.action))} · ${escapeHtml(run.transcript_language || "unknown")} · ${escapeHtml(folder?.name || "No folder")}</small>
+        </button>
+      `;
+    })
+    .join("");
+}
+
+function actionLabel(action) {
+  if (action === "tierlist") {
+    return "Tierlist";
+  }
+  if (action === "deep_learn") {
+    return "Deep dive";
+  }
+  return "Study notes";
+}
+
+async function openSavedRun(runId) {
+  const response = await fetch(`/api/runs/${encodeURIComponent(runId)}`);
+  const payload = await response.json();
+  if (!response.ok) {
+    throw new Error(payload.detail || "Could not open saved run.");
+  }
+
+  currentPayload = {
+    analysis_id: null,
+    action: payload.action,
+    video_id: payload.video_id,
+    video_url: payload.video_url,
+    transcript_language: payload.transcript_language,
+    transcript_is_generated: payload.transcript_is_generated,
+    model: payload.model,
+    result: payload.result,
+    usage: payload.usage,
+    warning: null,
+  };
+  statusEl.textContent = "";
+  renderResponse(currentPayload);
+  setSaveMessage("Opened saved run.");
+}
+
 async function analyze(action) {
   const url = urlInput.value.trim();
   if (!url) {
@@ -482,4 +656,30 @@ resultsEl.addEventListener("click", (event) => {
   if (event.target?.id === "downloadMarkdown") {
     downloadMarkdown();
   }
+  if (event.target?.id === "createFolder") {
+    createFolderFromInput().catch((error) => setSaveMessage(error.message, true));
+  }
+  if (event.target?.id === "saveRun") {
+    saveCurrentRun().catch((error) => setSaveMessage(error.message, true));
+  }
+});
+
+libraryFolderFilter.addEventListener("change", () => {
+  loadSavedRuns(libraryFolderFilter.value).catch((error) => {
+    savedRunList.innerHTML = `<p class="empty-state error">${escapeHtml(error.message)}</p>`;
+  });
+});
+
+savedRunList.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-run-id]");
+  if (!button) {
+    return;
+  }
+  openSavedRun(button.dataset.runId).catch((error) => {
+    statusEl.textContent = error.message;
+  });
+});
+
+Promise.all([loadFolders(), loadSavedRuns()]).catch((error) => {
+  savedRunList.innerHTML = `<p class="empty-state error">${escapeHtml(error.message)}</p>`;
 });

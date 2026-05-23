@@ -46,6 +46,19 @@
         <p class="model">Model: <code>{{ model }}</code></p>
       </section>
 
+      <section class="saved-library" aria-label="Saved runs">
+        <div class="saved-library-header">
+          <div>
+            <h2>Saved runs</h2>
+            <p>Save selected analyses into folders and reopen them later.</p>
+          </div>
+          <select id="libraryFolderFilter" aria-label="Filter saved runs by folder">
+            <option value="">All folders</option>
+          </select>
+        </div>
+        <div class="saved-run-list" id="savedRunList"></div>
+      </section>
+
       <section class="status" id="status" aria-live="polite"></section>
       <section class="results" id="results" aria-live="polite"></section>
     </main>
