@@ -92,6 +92,7 @@ const icons = {
   copy: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="8" height="8" rx="1.2"/><path d="M3 10.5V4a1 1 0 0 1 1-1h6.5"/></svg>',
   download: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v8"/><path d="M4.5 7 8 10.5 11.5 7"/><path d="M3 13h10"/></svg>',
   save: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7l3 3v7a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M5 3v4h6V3"/></svg>',
+  trash: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1.5M4.5 4.5l.7 8a1 1 0 0 0 1 .9h3.6a1 1 0 0 0 1-.9l.7-8"/></svg>',
   alert: '<svg viewBox="0 0 22 22" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4 2 19h18L11 4z"/><path d="M11 10v4M11 16.5v.1"/></svg>',
   key: '<svg viewBox="0 0 22 22" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="14" r="3.5"/><path d="m9.4 11.6 8.6-8.6M14 7l3 3M16 5l2.5 2.5"/></svg>',
 };
@@ -847,12 +848,18 @@ function formatBasicMarkdown(value) {
 function renderSavedView() {
   const runs = visibleRuns();
   const folder = folderName(state.activeFolderId);
+  const canDeleteFolder = state.folders.some((item) => item.id === state.activeFolderId);
 
   return `
     <div class="saved-page">
       <div class="saved-head">
         <h1>${escapeHtml(folder)}</h1>
         <span class="count">${runs.length}</span>
+        ${
+          canDeleteFolder
+            ? `<button class="btn ghost danger" type="button" data-delete-folder="${escapeHtml(state.activeFolderId)}" title="Delete folder">${icons.trash} Delete</button>`
+            : ""
+        }
         <div class="recent-filter" role="group" aria-label="Filter saved runs by type">
           ${["all", "tier", "learn", "deep"]
             .map(
@@ -1207,6 +1214,51 @@ async function createFolder(name) {
   showToast(`Created /${payload.name.toLowerCase()}`);
 }
 
+async function deleteFolder(folderId) {
+  const folder = state.folders.find((item) => item.id === folderId);
+  if (!folder) {
+    return;
+  }
+
+  const runCount = state.savedRuns.filter((run) => run.folder_id === folderId).length;
+  const message = runCount
+    ? `Delete /${folder.name.toLowerCase()}? ${runCount} saved run${runCount === 1 ? "" : "s"} will move to /inbox.`
+    : `Delete /${folder.name.toLowerCase()}?`;
+  if (!window.confirm(message)) {
+    return;
+  }
+
+  const response = await fetch(`/api/folders/${encodeURIComponent(folderId)}`, {
+    method: "DELETE",
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const staleServer =
+      response.status === 404 && String(payload.detail || "").toLowerCase() === "not found";
+    showToast(
+      staleServer
+        ? "Delete endpoint not loaded. Restart the dev server."
+        : payload.detail || "Could not delete folder.",
+      false,
+    );
+    return;
+  }
+
+  if (state.activeFolderId === folderId) {
+    state.activeFolderId = "all";
+  }
+  if (state.savedFolderId === folderId) {
+    state.savedFolderId = "";
+  }
+  if (state.currentPayload?.folder_id === folderId) {
+    state.currentPayload.folder_id = null;
+  }
+
+  await Promise.all([loadFolders(), loadSavedRuns()]);
+  render();
+  showToast(`Deleted /${folder.name.toLowerCase()}`);
+}
+
 function markdownForPayload(payload = state.currentPayload) {
   if (!payload) {
     return "";
@@ -1415,6 +1467,8 @@ document.addEventListener("click", (event) => {
     state.folderModalOpen = true;
     state.folderModalError = "";
     renderModal();
+  } else if (button.matches("[data-delete-folder]")) {
+    deleteFolder(button.dataset.deleteFolder).catch((error) => showToast(error.message, false));
   } else if (button.matches("[data-modal-close]")) {
     state.folderModalOpen = false;
     state.folderModalError = "";

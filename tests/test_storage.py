@@ -1,5 +1,6 @@
 from app.storage import (
     create_folder,
+    delete_folder,
     get_run,
     init_storage,
     list_folders,
@@ -73,3 +74,32 @@ def test_update_run_folder(tmp_path) -> None:
     moved_to_inbox = update_run_folder(run["id"], None, db_path)
     assert moved_to_inbox is not None
     assert moved_to_inbox["folder_id"] is None
+
+
+def test_delete_folder_keeps_runs_in_inbox(tmp_path) -> None:
+    db_path = tmp_path / "runs.sqlite3"
+    init_storage(db_path)
+
+    folder = create_folder("To delete", db_path)
+    run = save_run(
+        folder_id=folder["id"],
+        title="A run to keep",
+        action="learn",
+        video_id="dQw4w9WgXcQ",
+        video_url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        transcript_language="en",
+        transcript_is_generated=True,
+        model="test-model",
+        transcript="[00:00] hello",
+        result={"kind": "study_sheet_markdown", "title": "A run to keep", "markdown": "# A run"},
+        result_markdown="# A run",
+        usage=None,
+        db_path=db_path,
+    )
+
+    assert delete_folder(folder["id"], db_path)
+    assert list_folders(db_path) == []
+
+    detail = get_run(run["id"], db_path)
+    assert detail is not None
+    assert detail["folder_id"] is None

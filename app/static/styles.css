@@ -1118,6 +1118,16 @@ main {
   color: var(--success);
 }
 
+.btn.danger {
+  color: var(--error);
+}
+
+.btn.danger:hover {
+  border-color: rgba(212, 57, 28, 0.28);
+  background: rgba(212, 57, 28, 0.06);
+  color: var(--error);
+}
+
 .save-bar {
   display: flex;
   align-items: center;

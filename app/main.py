@@ -25,6 +25,7 @@ from app.schemas import (
 from app.storage import (
     StorageError,
     create_folder,
+    delete_folder,
     get_run,
     init_storage,
     list_folders,
@@ -82,6 +83,14 @@ async def add_folder(payload: FolderCreate) -> FolderResponse:
     except StorageError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return FolderResponse(**folder)
+
+
+@app.delete("/api/folders/{folder_id}")
+async def remove_folder(folder_id: str) -> dict[str, str]:
+    deleted = await run_in_threadpool(delete_folder, folder_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Folder not found.")
+    return {"status": "deleted"}
 
 
 @app.get("/api/runs", response_model=list[SavedRunSummary])

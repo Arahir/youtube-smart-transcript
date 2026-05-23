@@ -86,6 +86,16 @@ def list_folders(db_path: Path = DB_PATH) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
+def delete_folder(folder_id: str, db_path: Path = DB_PATH) -> bool:
+    init_storage(db_path)
+    with _connect(db_path) as connection:
+        cursor = connection.execute(
+            "DELETE FROM folders WHERE id = ?",
+            (folder_id,),
+        )
+    return cursor.rowcount > 0
+
+
 def save_run(
     *,
     folder_id: str | None,
