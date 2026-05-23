@@ -7,3 +7,4 @@ __pycache__/
 .mypy_cache/
 *.egg-info/
 data/*.sqlite3
+design_handoff_youtube_smart_transcribe/

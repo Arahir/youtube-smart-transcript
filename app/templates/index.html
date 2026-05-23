@@ -4,64 +4,30 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>YouTube Smart Transcribe</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="{{ url_for('static', path='styles.css') }}" />
   </head>
-  <body>
-    <main class="shell">
-      <section class="hero">
-        <p class="eyebrow">Personal YouTube notes</p>
-        <h1>YouTube Smart Transcribe</h1>
-        <p class="intro">
-          Paste a video link, then extract a tierlist, create study notes, or build
-          a deeper learning brief.
-        </p>
-      </section>
+  <body
+    data-has-key="{{ 'true' if has_key else 'false' }}"
+    data-model="{{ model }}"
+  >
+    <div class="shell" id="appShell">
+      <div class="scrim" id="scrim" hidden></div>
+      <aside class="sidebar" id="sidebar" aria-label="Saved runs navigation"></aside>
 
-      <section class="tool" aria-label="Analyze YouTube video">
-        {% if not has_key %}
-        <div class="notice">
-          Set <code>OPENROUTER_API_KEY</code> in your environment or <code>.env</code>
-          before running an analysis.
-        </div>
-        {% endif %}
+      <main>
+        <div class="topbar" id="topbar"></div>
+        <div class="content" id="content"></div>
+      </main>
+    </div>
 
-        <label for="url">YouTube video link</label>
-        <div class="input-row">
-          <input
-            id="url"
-            name="url"
-            type="url"
-            placeholder="https://www.youtube.com/watch?v=..."
-            autocomplete="off"
-            required
-          />
-        </div>
-
-        <div class="actions">
-          <button type="button" data-action="tierlist">Get tierlist</button>
-          <button type="button" data-action="learn">I want to learn</button>
-          <button type="button" data-action="deep_learn">Deep dive</button>
-        </div>
-
-        <p class="model">Model: <code>{{ model }}</code></p>
-      </section>
-
-      <section class="saved-library" aria-label="Saved runs">
-        <div class="saved-library-header">
-          <div>
-            <h2>Saved runs</h2>
-            <p>Save selected analyses into folders and reopen them later.</p>
-          </div>
-          <select id="libraryFolderFilter" aria-label="Filter saved runs by folder">
-            <option value="">All folders</option>
-          </select>
-        </div>
-        <div class="saved-run-list" id="savedRunList"></div>
-      </section>
-
-      <section class="status" id="status" aria-live="polite"></section>
-      <section class="results" id="results" aria-live="polite"></section>
-    </main>
+    <div id="toastRoot" aria-live="polite"></div>
+    <div id="modalRoot"></div>
 
     <script src="{{ url_for('static', path='app.js') }}"></script>
   </body>
