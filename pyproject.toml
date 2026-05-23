@@ -1,0 +1,22 @@
+[project]
+name = "youtube-smart-transcribe"
+version = "0.1.0"
+description = "A small personal FastAPI app that turns YouTube transcripts into tierlists or fiches de lecture."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115.0",
+    "httpx>=0.27.0",
+    "jinja2>=3.1.4",
+    "python-dotenv>=1.0.1",
+    "uvicorn[standard]>=0.30.0",
+    "youtube-transcript-api>=1.2.4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

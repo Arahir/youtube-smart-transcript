@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>YouTube Smart Transcribe</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='styles.css') }}" />
+  </head>
+  <body>
+    <main class="shell">
+      <section class="hero">
+        <p class="eyebrow">Personal YouTube notes</p>
+        <h1>YouTube Smart Transcribe</h1>
+        <p class="intro">
+          Paste a video link, then extract a tierlist, create study notes, or build
+          a deeper learning brief.
+        </p>
+      </section>
+
+      <section class="tool" aria-label="Analyze YouTube video">
+        {% if not has_key %}
+        <div class="notice">
+          Set <code>OPENROUTER_API_KEY</code> in your environment or <code>.env</code>
+          before running an analysis.
+        </div>
+        {% endif %}
+
+        <label for="url">YouTube video link</label>
+        <div class="input-row">
+          <input
+            id="url"
+            name="url"
+            type="url"
+            placeholder="https://www.youtube.com/watch?v=..."
+            autocomplete="off"
+            required
+          />
+        </div>
+
+        <div class="actions">
+          <button type="button" data-action="tierlist">Get tierlist</button>
+          <button type="button" data-action="learn">I want to learn</button>
+          <button type="button" data-action="deep_learn">Deep dive</button>
+        </div>
+
+        <p class="model">Model: <code>{{ model }}</code></p>
+      </section>
+
+      <section class="status" id="status" aria-live="polite"></section>
+      <section class="results" id="results" aria-live="polite"></section>
+    </main>
+
+    <script src="{{ url_for('static', path='app.js') }}"></script>
+  </body>
+</html>
